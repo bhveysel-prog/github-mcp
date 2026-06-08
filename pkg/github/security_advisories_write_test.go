@@ -94,6 +94,36 @@ func Test_CreateRepositorySecurityAdvisory(t *testing.T) {
 			expectedAdvisory: mockAdvisory,
 		},
 		{
+			name: "successful advisory creation with cvss only",
+			mockedClient: MockHTTPClientWithHandlers(map[string]http.HandlerFunc{
+				PostReposSecurityAdvisoriesByOwnerByRepo: expectRequestBody(t, map[string]any{
+					"summary":            "Stored XSS in Core",
+					"description":        "A stored XSS vulnerability in Core.",
+					"cvss_vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+					"vulnerabilities": []any{
+						map[string]any{
+							"package": map[string]any{
+								"ecosystem": "npm",
+								"name":      "example-package",
+							},
+							"vulnerable_version_range": "< 2.0.0",
+							"patched_versions":         "2.0.0",
+						},
+					},
+				}).andThen(mockResponse(t, http.StatusCreated, mockAdvisory)),
+			}),
+			requestArgs: map[string]any{
+				"owner":            "octo",
+				"repo":             "hello-world",
+				"summary":          "Stored XSS in Core",
+				"description":      "A stored XSS vulnerability in Core.",
+				"cvssVectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+				"vulnerabilities":  sampleAdvisoryVulnerabilities(),
+			},
+			expectError:      false,
+			expectedAdvisory: mockAdvisory,
+		},
+		{
 			name: "missing required summary",
 			mockedClient: MockHTTPClientWithHandlers(map[string]http.HandlerFunc{
 				PostReposSecurityAdvisoriesByOwnerByRepo: mockResponse(t, http.StatusCreated, mockAdvisory),
