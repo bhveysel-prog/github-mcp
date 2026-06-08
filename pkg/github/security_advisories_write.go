@@ -30,7 +30,7 @@ var securityAdvisoryPackageSchema = &jsonschema.Schema{
 			Description: "The package name.",
 		},
 	},
-	Required: []string{"ecosystem"},
+	Required: []string{"ecosystem", "name"},
 }
 
 var securityAdvisoryVulnerabilitySchema = &jsonschema.Schema{
@@ -160,6 +160,18 @@ func optionalStringPtr(value string) *string {
 		return nil
 	}
 	return &value
+}
+
+func validateSeverityOrCVSS(severity, cvssVectorString string, requireOne bool) error {
+	hasSeverity := severity != ""
+	hasCVSS := cvssVectorString != ""
+	if hasSeverity && hasCVSS {
+		return fmt.Errorf("severity and cvssVectorString cannot both be set")
+	}
+	if requireOne && !hasSeverity && !hasCVSS {
+		return fmt.Errorf("exactly one of severity or cvssVectorString must be provided")
+	}
+	return nil
 }
 
 func marshalRepositorySecurityAdvisoryResponse(advisory *github.SecurityAdvisory) (*mcp.CallToolResult, error) {
@@ -299,6 +311,9 @@ func CreateRepositorySecurityAdvisory(t translations.TranslationHelperFunc) inve
 			}
 			startPrivateFork, err := OptionalParam[bool](args, "startPrivateFork")
 			if err != nil {
+				return utils.NewToolResultError(err.Error()), nil, nil
+			}
+			if err := validateSeverityOrCVSS(severity, cvssVectorString, true); err != nil {
 				return utils.NewToolResultError(err.Error()), nil, nil
 			}
 
@@ -462,6 +477,9 @@ func UpdateRepositorySecurityAdvisory(t translations.TranslationHelperFunc) inve
 			}
 			state, err := OptionalParam[string](args, "state")
 			if err != nil {
+				return utils.NewToolResultError(err.Error()), nil, nil
+			}
+			if err := validateSeverityOrCVSS(severity, cvssVectorString, false); err != nil {
 				return utils.NewToolResultError(err.Error()), nil, nil
 			}
 

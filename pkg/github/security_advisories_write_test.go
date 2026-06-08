@@ -138,6 +138,38 @@ func Test_CreateRepositorySecurityAdvisory(t *testing.T) {
 			expectedErrMsg: "missing required parameter: summary",
 		},
 		{
+			name: "missing severity and cvss",
+			mockedClient: MockHTTPClientWithHandlers(map[string]http.HandlerFunc{
+				PostReposSecurityAdvisoriesByOwnerByRepo: mockResponse(t, http.StatusCreated, mockAdvisory),
+			}),
+			requestArgs: map[string]any{
+				"owner":           "octo",
+				"repo":            "hello-world",
+				"summary":         "Stored XSS in Core",
+				"description":     "A stored XSS vulnerability in Core.",
+				"vulnerabilities": sampleAdvisoryVulnerabilities(),
+			},
+			expectError:    true,
+			expectedErrMsg: "exactly one of severity or cvssVectorString must be provided",
+		},
+		{
+			name: "both severity and cvss set",
+			mockedClient: MockHTTPClientWithHandlers(map[string]http.HandlerFunc{
+				PostReposSecurityAdvisoriesByOwnerByRepo: mockResponse(t, http.StatusCreated, mockAdvisory),
+			}),
+			requestArgs: map[string]any{
+				"owner":            "octo",
+				"repo":             "hello-world",
+				"summary":          "Stored XSS in Core",
+				"description":      "A stored XSS vulnerability in Core.",
+				"severity":         "high",
+				"cvssVectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+				"vulnerabilities":  sampleAdvisoryVulnerabilities(),
+			},
+			expectError:    true,
+			expectedErrMsg: "severity and cvssVectorString cannot both be set",
+		},
+		{
 			name: "API error handling",
 			mockedClient: MockHTTPClientWithHandlers(map[string]http.HandlerFunc{
 				PostReposSecurityAdvisoriesByOwnerByRepo: func(w http.ResponseWriter, _ *http.Request) {
@@ -150,6 +182,7 @@ func Test_CreateRepositorySecurityAdvisory(t *testing.T) {
 				"repo":            "hello-world",
 				"summary":         "Stored XSS in Core",
 				"description":     "A stored XSS vulnerability in Core.",
+				"severity":        "high",
 				"vulnerabilities": sampleAdvisoryVulnerabilities(),
 			},
 			expectError:    true,
@@ -260,6 +293,21 @@ func Test_UpdateRepositorySecurityAdvisory(t *testing.T) {
 			},
 			expectError:    true,
 			expectedErrMsg: "at least one of summary, description, vulnerabilities, cveId, cweIds, severity, cvssVectorString, credits, or state must be provided for update",
+		},
+		{
+			name: "both severity and cvss set on update",
+			mockedClient: MockHTTPClientWithHandlers(map[string]http.HandlerFunc{
+				PatchReposSecurityAdvisoriesByOwnerByRepoByGhsaID: mockResponse(t, http.StatusOK, mockAdvisory),
+			}),
+			requestArgs: map[string]any{
+				"owner":            "octo",
+				"repo":             "hello-world",
+				"ghsaId":           "GHSA-xxxx-xxxx-xxxx",
+				"severity":         "high",
+				"cvssVectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+			},
+			expectError:    true,
+			expectedErrMsg: "severity and cvssVectorString cannot both be set",
 		},
 		{
 			name: "API error handling",
@@ -446,5 +494,21 @@ func Test_ParseAdvisoryVulnerabilities(t *testing.T) {
 		assert.Equal(t, "npm", vulns[0].Package.Ecosystem)
 		require.NotNil(t, vulns[0].Package.Name)
 		assert.Equal(t, "example-package", *vulns[0].Package.Name)
+	})
+}
+
+func Test_validateSeverityOrCVSS(t *testing.T) {
+	t.Run("create requires exactly one", func(t *testing.T) {
+		assert.NoError(t, validateSeverityOrCVSS("high", "", true))
+		assert.NoError(t, validateSeverityOrCVSS("", "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", true))
+		assert.Error(t, validateSeverityOrCVSS("", "", true))
+		assert.Error(t, validateSeverityOrCVSS("high", "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", true))
+	})
+
+	t.Run("update rejects both but allows neither", func(t *testing.T) {
+		assert.NoError(t, validateSeverityOrCVSS("", "", false))
+		assert.NoError(t, validateSeverityOrCVSS("high", "", false))
+		assert.NoError(t, validateSeverityOrCVSS("", "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", false))
+		assert.Error(t, validateSeverityOrCVSS("high", "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", false))
 	})
 }

@@ -114,7 +114,8 @@
                 }
               },
               "required": [
-                "ecosystem"
+                "ecosystem",
+                "name"
               ],
               "type": "object"
             },
